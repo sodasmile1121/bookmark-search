@@ -1,0 +1,13 @@
+{
+  "manifest_version": 3,
+  "name": "Bookmark Search: Threads Sync",
+  "version": "0.1.0",
+  "description": "Incrementally syncs your Threads saves from your own browser and logged-in session to a local bookmark search service.",
+  "permissions": ["storage"],
+  "host_permissions": ["http://127.0.0.1:8000/*"],
+  "background": { "service_worker": "background.js" },
+  "content_scripts": [
+    { "matches": ["https://www.threads.com/*"], "js": ["sync_core.js", "content.js"], "run_at": "document_idle" }
+  ],
+  "options_ui": { "page": "options.html", "open_in_tab": true }
+}
