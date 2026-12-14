@@ -1,0 +1,5 @@
+psycopg[binary]>=3.1
+sentence-transformers>=3.0
+fastapi>=0.115
+uvicorn>=0.30
+anthropic>=2.0

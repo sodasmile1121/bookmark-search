@@ -1,0 +1,15 @@
+.env
+saved.json
+__pycache__/
+.venv/
+.DS_Store
+node_modules/
+
+# personal data: contains other people's posts / the user's saved-post codes
+eval/review.md
+eval/legacy/
+eval/queries.json
+
+# local assistant notes and tooling
+CLAUDE.md
+.claude/
