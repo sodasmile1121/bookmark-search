@@ -3,6 +3,7 @@
 Usage:
   python -m eval.run_eval --run RUN_ID [--mode vector|keyword|hybrid] [--k 5] [--worst 8]
   python -m eval.run_eval --run RUN_ID --mode vector --compare hybrid     # per-query wins and losses
+  python -m eval.run_eval --run RUN_ID --queries holdout.json ...          # frozen hold-out set (checksum verified)
 
   precision@K = relevant posts in the top K / K
   recall@K    = relevant posts in the top K / all relevant posts for that query
@@ -10,11 +11,31 @@ A query can hit at most min(K, #relevant) posts, so both metrics have a ceiling 
 The report prints the ceilings too; the failure list shows only queries that fall short of their ceiling.
 """
 import argparse
+import hashlib
 import json
 from collections import defaultdict
 from pathlib import Path
 
 from app.hybrid import MODES, search_by_mode
+
+
+def load_queries(name: str) -> list[dict]:
+    """Load a query file. If a .sha256 file sits next to it, refuse to run when the contents changed.
+
+    Files without a "type" (the hold-out set) are grouped by how many relevant posts a query has,
+    because single-answer queries can only score 0 or 1 and say little on their own.
+    """
+    path = Path(__file__).parent / name
+    raw = path.read_bytes()
+    checksum = path.with_name(path.name + ".sha256")
+    if checksum.exists():
+        expected = checksum.read_text().split()[0]
+        if hashlib.sha256(raw).hexdigest() != expected:
+            raise SystemExit(f"{name} does not match {checksum.name}: the labels changed after freezing")
+    queries = json.loads(raw.decode("utf-8"))
+    for q in queries:
+        q.setdefault("type", "3+ answers" if len(q["relevant"]) >= 3 else "1-2 answers")
+    return queries
 
 
 def evaluate(mode: str, run_id: int, k: int, queries: list[dict]) -> list[dict]:
@@ -41,7 +62,10 @@ def mean(rows: list[dict], key: str) -> float:
 
 
 def print_summary(rows: list[dict], k: int) -> None:
-    for t, rs in by_type(rows).items():
+    groups = by_type(rows)
+    if len(groups) > 1 and "all" not in groups:
+        groups = {"all": rows, **groups}
+    for t, rs in groups.items():
         print(f"  {t:<9} queries {len(rs):>3}   precision@{k} = {mean(rs, 'precision'):.3f} (ceiling {mean(rs, 'precision_max'):.3f})"
               f"   recall@{k} = {mean(rs, 'recall'):.3f} (ceiling {mean(rs, 'recall_max'):.3f})")
 
@@ -75,11 +99,12 @@ def main() -> None:
     ap.add_argument("--run", type=int, required=True)
     ap.add_argument("--mode", choices=MODES, default="vector")
     ap.add_argument("--compare", choices=MODES, help="also evaluate this mode and compare it query by query with --mode")
+    ap.add_argument("--queries", default="queries.json", help="query file inside eval/")
     ap.add_argument("--k", type=int, default=5)
     ap.add_argument("--worst", type=int, default=8, help="how many of the weakest queries to list")
     args = ap.parse_args()
 
-    queries = json.loads((Path(__file__).parent / "queries.json").read_text(encoding="utf-8"))
+    queries = load_queries(args.queries)
     rows = evaluate(args.mode, args.run, args.k, queries)
     print(f"run_id={args.run}  K={args.k}  mode={args.mode}")
     print_summary(rows, args.k)

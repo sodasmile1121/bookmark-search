@@ -13,3 +13,4 @@ eval/queries.json
 # local assistant notes and tooling
 CLAUDE.md
 .claude/
+eval/holdout*
