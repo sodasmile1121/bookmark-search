@@ -1,0 +1,184 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>收藏搜尋</title>
+<style>
+  :root { --ink:#1f2328; --muted:#6b7280; --line:#e5e7eb; --bg:#f7f7f8; --accent:#2d4fd7; }
+  * { box-sizing: border-box; }
+  body { font-family: system-ui, "PingFang TC", "Noto Sans TC", sans-serif; background: var(--bg); color: var(--ink);
+         margin: 0; padding: 40px 16px 80px; line-height: 1.6; }
+  main { max-width: 760px; margin: 0 auto; }
+  h1 { font-size: 1.35rem; margin: 0 0 16px; letter-spacing: .02em; }
+  form { display: flex; gap: 8px; }
+  input { flex: 1; padding: 12px 14px; font-size: 1rem; border: 1px solid #cfd4dc; border-radius: 10px; background: #fff; }
+  input:focus { outline: 2px solid var(--accent); outline-offset: 0; border-color: transparent; }
+  button.go { padding: 0 20px; font-size: 1rem; border: 0; border-radius: 10px; background: var(--ink); color: #fff; cursor: pointer; }
+  button.go:hover { background: #000; }
+  #status { color: var(--muted); margin-top: 18px; }
+
+  .tabs { display: flex; gap: 6px; margin-top: 22px; }
+  .tab { padding: 8px 16px; border: 1px solid transparent; border-radius: 999px; background: none; font-size: .95rem; color: var(--muted); cursor: pointer; }
+  .tab:hover { background: #ececef; }
+  .tab[aria-selected="true"] { background: #fff; border-color: var(--line); color: var(--ink); font-weight: 600; box-shadow: 0 1px 2px #0000000d; }
+  .panel[hidden] { display: none; }
+  .panel { margin-top: 12px; }
+
+  .answer { background: #fff; border: 1px solid var(--line); border-radius: 12px; padding: 20px 24px; }
+  .answer > :first-child { margin-top: 0; }
+  .answer > :last-child { margin-bottom: 0; }
+  .answer h3 { font-size: 1.05rem; margin: 22px 0 8px; }
+  .answer p { margin: 10px 0; }
+  .answer ul { margin: 6px 0 10px; padding-left: 1.3em; }
+  .answer ul ul { margin: 2px 0 2px; }
+  .answer li { margin: 3px 0; }
+  .answer.err { color: #b00020; }
+  .loading { color: var(--muted); }
+  .cite { border: 1px solid #c9d2f5; background: #eef1fd; color: var(--accent); border-radius: 6px; padding: 0 6px; margin: 0 1px;
+          font-size: .78rem; font-weight: 600; cursor: pointer; vertical-align: baseline; }
+  .cite:hover { background: #dfe5fb; }
+  .note { color: var(--muted); font-size: .8rem; margin: 10px 4px 0; }
+
+  .card { background: #fff; border: 1px solid var(--line); border-radius: 12px; padding: 14px 18px; margin-bottom: 10px; transition: box-shadow .2s, border-color .2s; }
+  .card.flash { border-color: var(--accent); box-shadow: 0 0 0 3px #2d4fd726; }
+  .meta { color: var(--muted); font-size: .85rem; margin-bottom: 6px; display: flex; gap: 10px; flex-wrap: wrap; }
+  .meta .n { color: var(--accent); font-weight: 700; }
+  .snippet { white-space: pre-line; }
+  .card a { display: inline-block; margin-top: 8px; font-size: .85rem; color: var(--accent); word-break: break-all; text-decoration: none; }
+  .card a:hover { text-decoration: underline; }
+</style>
+</head>
+<body>
+<main>
+<h1>收藏搜尋</h1>
+<form id="f"><input id="q" placeholder="用模糊的描述找貼文，例如：高雄免費領花苗" autofocus><button class="go">搜尋</button></form>
+<div id="status"></div>
+
+<div class="tabs" role="tablist" id="tabs" hidden>
+  <button class="tab" role="tab" id="tab-answer" aria-selected="true" data-tab="answer">整理</button>
+  <button class="tab" role="tab" id="tab-posts" aria-selected="false" data-tab="posts">比對到的文章</button>
+</div>
+<div class="panel" id="panel-answer" hidden></div>
+<div class="panel" id="panel-posts" hidden></div>
+</main>
+
+<script>
+const $ = (id) => document.getElementById(id);
+const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
+let seq = 0;  // only accept the response of the latest search
+
+function showTab(name) {
+  for (const t of ["answer", "posts"]) {
+    $("panel-" + t).hidden = t !== name;
+    $("tab-" + t).setAttribute("aria-selected", String(t === name));
+  }
+}
+document.querySelectorAll(".tab").forEach((b) => b.addEventListener("click", () => showTab(b.dataset.tab)));
+
+function gotoPost(n) {
+  showTab("posts");
+  const card = $("post-" + n); card.scrollIntoView({ block: "center", behavior: "smooth" });
+  card.classList.add("flash"); setTimeout(() => card.classList.remove("flash"), 1600);
+}
+
+// Inline: **bold** and [n] citations. Everything uses textContent / createElement, never innerHTML (content comes from external posts and the LLM).
+function inline(text, parent) {
+  for (const part of text.split(/(\*\*[^*]+\*\*|\[\d+\])/)) {
+    if (!part) continue;
+    let m;
+    if ((m = part.match(/^\*\*([^*]+)\*\*$/))) parent.append(el("strong", null, m[1]));
+    else if ((m = part.match(/^\[(\d+)\]$/)) && $("post-" + m[1])) {
+      const b = el("button", "cite", part); b.type = "button"; b.addEventListener("click", () => gotoPost(m[1])); parent.append(b);
+    } else parent.append(document.createTextNode(part));
+  }
+}
+
+// Minimal markdown: ## headings, paragraphs, "- " bullets (two levels max), **bold**
+function renderMarkdown(text, root) {
+  let para = [], list = null, sub = null;
+  const flushPara = () => { if (para.length) { const p = el("p"); inline(para.join(" "), p); root.append(p); para = []; } };
+  const endLists = () => { list = null; sub = null; };
+  for (const raw of text.replace(/\r/g, "").split("\n")) {
+    const line = raw.replace(/\s+$/, "");
+    let m;
+    if (!line.trim()) { flushPara(); endLists(); continue; }
+    if ((m = line.match(/^#{1,4}\s+(.*)$/))) { flushPara(); endLists(); const h = el("h3"); inline(m[1], h); root.append(h); continue; }
+    if ((m = line.match(/^(\s*)[-*•]\s+(.*)$/))) {
+      flushPara();
+      const nested = m[1].length >= 2 && list;
+      if (!nested) { if (!list) { list = el("ul"); root.append(list); } sub = null; }
+      const li = el("li"); inline(m[2], li);
+      if (nested) { if (!sub) { sub = el("ul"); list.lastElementChild.append(sub); } sub.append(li); }
+      else list.append(li);
+      continue;
+    }
+    endLists(); para.push(line.trim());
+  }
+  flushPara();
+}
+
+function renderPosts(results) {
+  const box = $("panel-posts"); box.replaceChildren();
+  results.forEach((r, i) => {
+    const card = el("div", "card"); card.id = "post-" + (i + 1);
+    const meta = el("div", "meta");
+    meta.append(el("span", "n", `[${i + 1}]`), el("span", null, "@" + r.author), el("span", null, r.time), el("span", null, "相似度 " + r.score));
+    card.append(meta, el("div", "snippet", r.snippet));
+    if (r.url.startsWith("https://www.threads.com/")) {
+      const a = el("a", null, "在 Threads 開啟 ↗"); a.href = r.url; a.target = "_blank"; a.rel = "noopener noreferrer"; card.append(a);
+    }
+    box.append(card);
+  });
+}
+
+function setAnswerMessage(msg, cls) {
+  const box = $("panel-answer"); box.replaceChildren(); box.append(el("div", "answer " + cls, msg));
+}
+
+function renderAnswer(text, model) {
+  const box = $("panel-answer"); box.replaceChildren();
+  const a = el("div", "answer"); renderMarkdown(text, a);
+  box.append(a, el("div", "note", `由 ${model} 依「比對到的文章」整理；點 [n] 可跳到對應貼文。AI 可能出錯，請以原文為準。`));
+}
+
+async function run(q) {
+  const mine = ++seq;
+  $("status").textContent = "搜尋中…";
+  $("tabs").hidden = true; $("panel-answer").hidden = true; $("panel-posts").hidden = true;
+  try {
+    const res = await fetch("/api/search?q=" + encodeURIComponent(q));
+    if (!res.ok) throw new Error(res.status);
+    const data = await res.json();
+    if (mine !== seq) return;
+    $("status").textContent = data.results.length ? "" : "沒有找到結果";
+    if (!data.results.length) return;
+    renderPosts(data.results);
+    $("tab-posts").textContent = `比對到的文章（${data.results.length}）`;
+    $("tabs").hidden = false;
+    setAnswerMessage("整理中…（檢索已完成，可先切到「比對到的文章」查看）", "loading");
+    showTab(new URLSearchParams(location.search).get("tab") === "posts" ? "posts" : "answer");
+
+    const ar = await fetch("/api/answer", {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ q, codes: data.results.map((r) => r.code) }),
+    });
+    if (mine !== seq) return;
+    if (!ar.ok) {
+      const detail = (await ar.json().catch(() => ({}))).detail || ar.status;
+      setAnswerMessage("整理失敗：" + detail + "\n（仍可在「比對到的文章」分頁查看檢索結果）", "err");
+      return;
+    }
+    const a = await ar.json();
+    renderAnswer(a.answer, a.model);
+  } catch (err) {
+    if (mine === seq) $("status").textContent = "搜尋失敗：" + err.message;
+  }
+}
+
+$("f").addEventListener("submit", (e) => { e.preventDefault(); const q = $("q").value.trim(); if (q) run(q); });
+const initial = new URLSearchParams(location.search).get("q");
+if (initial) { $("q").value = initial; run(initial.trim()); }
+</script>
+</body>
+</html>
