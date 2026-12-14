@@ -123,7 +123,7 @@ function renderPosts(results) {
   results.forEach((r, i) => {
     const card = el("div", "card"); card.id = "post-" + (i + 1);
     const meta = el("div", "meta");
-    meta.append(el("span", "n", `[${i + 1}]`), el("span", null, "@" + r.author), el("span", null, r.time), el("span", null, "相似度 " + r.score));
+    meta.append(el("span", "n", `[${i + 1}]`), el("span", null, "@" + r.author), el("span", null, r.time), el("span", null, "分數 " + r.score));
     card.append(meta, el("div", "snippet", r.snippet));
     if (r.url.startsWith("https://www.threads.com/")) {
       const a = el("a", null, "在 Threads 開啟 ↗"); a.href = r.url; a.target = "_blank"; a.rel = "noopener noreferrer"; card.append(a);

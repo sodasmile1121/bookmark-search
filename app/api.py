@@ -1,6 +1,7 @@
 """Search API and search page. Start with: uvicorn app.api:app --host 127.0.0.1 --port 8000
 
-All configuration comes from environment variables: DATABASE_URL, SEARCH_RUN_ID (which embedding run to search).
+All configuration comes from environment variables: DATABASE_URL, SEARCH_RUN_ID (which embedding run to search),
+SEARCH_MODE (vector, keyword or hybrid).
 """
 import hmac
 import os
@@ -19,9 +20,12 @@ from app.indexing import index_new_posts
 from app.ingest import insert_items
 from app.answer import MODEL, MissingCredentialsError, generate_answer
 from app.posts import get_posts
-from app.search import search
+from app.hybrid import MODES, search_by_mode
 
 RUN_ID = int(os.environ["SEARCH_RUN_ID"])
+SEARCH_MODE = os.environ.get("SEARCH_MODE", "vector")  # vector | keyword | hybrid; stays "vector" until hybrid is validated
+if SEARCH_MODE not in MODES:
+    raise RuntimeError(f"SEARCH_MODE must be one of {MODES}, got {SEARCH_MODE!r}")
 IMPORT_TOKEN = os.environ.get("IMPORT_TOKEN")  # shared secret for the write endpoints; if unset, all imports are rejected
 SNIPPET_CHARS = 140
 
@@ -42,7 +46,7 @@ def index():
 
 @app.get("/api/search")
 def api_search(q: str = Query(..., min_length=1, max_length=200), k: int = Query(5, ge=1, le=20)):
-    hits = search(q.strip(), k, RUN_ID)
+    hits = search_by_mode(SEARCH_MODE, q.strip(), k, RUN_ID)
     posts = get_posts([c for c, _ in hits])
     results = []
     for code, score in hits:
@@ -52,13 +56,13 @@ def api_search(q: str = Query(..., min_length=1, max_length=200), k: int = Query
         text = " ".join(p["text"].split())
         results.append({
             "code": code,
-            "score": round(score, 3),
+            "score": round(score, 4),  # cosine, BM25 or RRF score depending on SEARCH_MODE
             "author": p["author"],
             "time": (p["time"] or "")[:10],
             "snippet": text[:SNIPPET_CHARS] + ("…" if len(text) > SNIPPET_CHARS else ""),
             "url": p["url"],
         })
-    return {"query": q, "run_id": RUN_ID, "results": results}
+    return {"query": q, "run_id": RUN_ID, "mode": SEARCH_MODE, "results": results}
 
 
 class AnswerRequest(BaseModel):
