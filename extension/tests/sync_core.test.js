@@ -50,10 +50,10 @@ function dom(inner) {
 
 test('extractPost: extracts code, author, text and time', { skip: !JSDOM }, () => {
   const doc = dom(`<div data-pressable-container="true">
-    <a href="https://www.threads.com/@abc.def/post/DgU1_h9GI-W"><time datetime="2026-11-29T12:35:55.000Z">1d</time></a>
+    <a href="https://www.threads.com/@abc.def/post/Xy9zQ4mWvRt"><time datetime="2026-11-29T12:35:55.000Z">1d</time></a>
     <div lang="zh-TW"><span>三天兩夜</span><span>去高雄</span></div><img><img><video></video></div>`);
   const p = extractPost(doc.querySelector('div[lang]'), '2026-12-10T00:00:00.000Z');
-  assert.strictEqual(p.code, 'DgU1_h9GI-W');
+  assert.strictEqual(p.code, 'Xy9zQ4mWvRt');
   assert.strictEqual(p.author, 'abc.def');
   assert.strictEqual(p.text, '三天兩夜去高雄');
   assert.strictEqual(p.lang, 'zh-TW');
