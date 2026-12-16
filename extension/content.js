@@ -16,11 +16,11 @@
   box.style.cssText = 'position:fixed;right:16px;bottom:16px;z-index:2147483647;font:14px system-ui,sans-serif;' +
     'background:#fff;color:#111;border:1px solid #ccc;border-radius:10px;padding:10px 12px;box-shadow:0 2px 10px #0003;max-width:300px';
   const btn = document.createElement('button');
-  btn.textContent = '同步收藏';
+  btn.textContent = 'Sync saved posts';
   btn.style.cssText = 'padding:6px 12px;border:0;border-radius:6px;background:#111;color:#fff;cursor:pointer;font-size:14px';
   const status = document.createElement('div');
   status.style.cssText = 'margin-top:6px;color:#555;white-space:pre-line';
-  status.textContent = '先整頁重新整理收藏頁再按；按了才開始。';
+  status.textContent = 'Reload the whole saved page first, then click. Nothing starts until you click.';
   box.append(btn, status);
   document.documentElement.append(box);
 
@@ -28,11 +28,11 @@
   const say = (t) => { status.textContent = t; };
 
   btn.addEventListener('click', async () => {
-    if (running) { cancelled = true; say('停止中…'); return; }
-    if (!location.pathname.includes('saved')) { say('請在「收藏」頁面使用（網址應含 /saved）。'); return; }
-    running = true; cancelled = false; btn.textContent = '停止';
-    try { await sync(); } catch (e) { say('失敗：' + e.message); }
-    running = false; btn.textContent = '同步收藏';
+    if (running) { cancelled = true; say('Stopping…'); return; }
+    if (!location.pathname.includes('saved')) { say('Use this on the Saved page (the URL should contain /saved).'); return; }
+    running = true; cancelled = false; btn.textContent = 'Stop';
+    try { await sync(); } catch (e) { say('Failed: ' + e.message); }
+    running = false; btn.textContent = 'Sync saved posts';
   });
 
   async function sync() {
@@ -54,13 +54,13 @@
         if (!res || !res.ok) throw new Error((res && res.error) || 'Import failed');
         for (const s of res.statuses) {
           totals[s] += 1;
-          if (!reason && tracker.push(s)) reason = `連續 ${CONSECUTIVE_EXISTING_LIMIT} 篇已存在`;
+          if (!reason && tracker.push(s)) reason = `${CONSECUTIVE_EXISTING_LIMIT} posts in a row already exist`;
         }
         if (reason) break;
       }
       idle = batch.length ? 0 : idle + 1;
-      say(`已看 ${seen.size} 篇｜新增 ${totals.new}｜已存在 ${totals.existing}｜連續已存在 ${tracker.consecutive}/${CONSECUTIVE_EXISTING_LIMIT}`);
-      if (idle >= IDLE_LIMIT) { reason = '已捲到底（連續多輪沒有新內容）'; break; }
+      say(`Seen ${seen.size} | new ${totals.new} | existing ${totals.existing} | consecutive existing ${tracker.consecutive}/${CONSECUTIVE_EXISTING_LIMIT}`);
+      if (idle >= IDLE_LIMIT) { reason = 'Reached the bottom (several rounds with nothing new)'; break; }
 
       const last = els[els.length - 1];
       if (last) last.scrollIntoView({ block: 'end' });
@@ -72,13 +72,13 @@
       await sleep(WAIT_MS);
     }
 
-    say(`${cancelled ? '已手動停止' : '停止原因：' + reason}\n新增 ${totals.new}｜已存在 ${totals.existing}｜無效 ${totals.invalid}\n建立向量索引中…`);
+    say(`${cancelled ? 'Stopped manually' : 'Stop reason: ' + reason}\nNew ${totals.new} | existing ${totals.existing} | invalid ${totals.invalid}\nBuilding the vector index…`);
     if (totals.new > 0) {
       const idx = await send({ type: 'index' });
       if (!idx || !idx.ok) throw new Error('Posts were imported, but building embeddings failed: ' + ((idx && idx.error) || ''));
-      say(`完成。新增 ${totals.new} 篇，已建立向量（${idx.indexed} 篇），現在可以搜尋了。`);
+      say(`Done. ${totals.new} new posts, ${idx.indexed} embedded, ready to search.`);
     } else {
-      say(`完成。沒有新貼文（已存在 ${totals.existing}）。`);
+      say(`Done. No new posts (${totals.existing} already existed).`);
     }
   }
 })();

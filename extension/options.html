@@ -1,12 +1,12 @@
 <!DOCTYPE html>
-<html lang="zh-TW"><head><meta charset="utf-8"><title>收藏搜尋：設定</title>
+<html lang="en"><head><meta charset="utf-8"><title>Saved-post search: settings</title>
 <style>body{font-family:system-ui,sans-serif;max-width:560px;margin:40px auto;padding:0 16px}
 label{display:block;margin:16px 0 4px;font-weight:600}input{width:100%;padding:8px;font-size:1rem;box-sizing:border-box}
 button{margin-top:16px;padding:8px 16px;font-size:1rem}#msg{margin-top:12px;color:#2a7}.hint{color:#666;font-size:.85rem}</style></head>
-<body><h1>收藏搜尋：設定</h1>
-<label for="baseUrl">後端網址</label><input id="baseUrl" readonly>
-<div class="hint">目前固定為 http://127.0.0.1:8000（manifest 的 host_permissions 只授權這個位址）。</div>
+<body><h1>Saved-post search: settings</h1>
+<label for="baseUrl">Backend URL</label><input id="baseUrl" readonly>
+<div class="hint">Fixed to http://127.0.0.1:8000 (the manifest's host_permissions only allow this address).</div>
 <label for="token">IMPORT_TOKEN</label><input id="token" type="password" autocomplete="off">
-<div class="hint">貼上專案 .env 裡 IMPORT_TOKEN 的值。只存在這個瀏覽器的擴充功能儲存空間。</div>
-<button id="save">儲存</button><div id="msg"></div>
+<div class="hint">Paste the IMPORT_TOKEN value from the project's .env. It is stored only in this browser's extension storage.</div>
+<button id="save">Save</button><div id="msg"></div>
 <script src="options.js"></script></body></html>
