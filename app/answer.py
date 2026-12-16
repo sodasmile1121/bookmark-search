@@ -38,7 +38,7 @@ def _build_user_message(query: str, posts: list[dict]) -> str:
 def generate_answer(query: str, posts: list[dict]) -> str:
     """The order of posts defines the citation numbers [1], [2], ... and must match the matched-posts tab in the web UI."""
     if not posts:
-        return "沒有可以整理的貼文。"
+        return "There are no posts to summarize."
     client = anthropic.Anthropic()  # credentials are resolved from the environment
     try:
         response = _call(client, query, posts)
@@ -64,8 +64,8 @@ def _call(client: anthropic.Anthropic, query: str, posts: list[dict]):
 
 def _extract_text(response) -> str:
     if response.stop_reason == "refusal":
-        return "這次的整理被模型拒絕了，請改用不同的問法，或直接看「比對到的文章」分頁。"
+        return "The model declined to summarize this one. Try a different wording, or look at the Matching posts tab."
     text = "".join(b.text for b in response.content if b.type == "text").strip()
     if response.stop_reason == "max_tokens":
-        text += "\n（回答過長被截斷）"
-    return text or "模型沒有回傳內容。"
+        text += "\n(The answer was cut off because it was too long.)"
+    return text or "The model returned nothing."

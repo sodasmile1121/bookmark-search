@@ -1,9 +1,9 @@
 <!DOCTYPE html>
-<html lang="zh-TW">
+<html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>收藏搜尋</title>
+<title>Saved-post search</title>
 <style>
   :root { --ink:#1f2328; --muted:#6b7280; --line:#e5e7eb; --bg:#f7f7f8; --accent:#2d4fd7; }
   * { box-sizing: border-box; }
@@ -51,13 +51,13 @@
 </head>
 <body>
 <main>
-<h1>收藏搜尋</h1>
-<form id="f"><input id="q" placeholder="用模糊的描述找貼文，例如：高雄免費領花苗" autofocus><button class="go">搜尋</button></form>
+<h1>Saved-post search</h1>
+<form id="f"><input id="q" placeholder="Describe a post vaguely, e.g. 高雄免費領花苗" autofocus><button class="go">Search</button></form>
 <div id="status"></div>
 
 <div class="tabs" role="tablist" id="tabs" hidden>
-  <button class="tab" role="tab" id="tab-answer" aria-selected="true" data-tab="answer">整理</button>
-  <button class="tab" role="tab" id="tab-posts" aria-selected="false" data-tab="posts">比對到的文章</button>
+  <button class="tab" role="tab" id="tab-answer" aria-selected="true" data-tab="answer">Summary</button>
+  <button class="tab" role="tab" id="tab-posts" aria-selected="false" data-tab="posts">Matching posts</button>
 </div>
 <div class="panel" id="panel-answer" hidden></div>
 <div class="panel" id="panel-posts" hidden></div>
@@ -123,10 +123,10 @@ function renderPosts(results) {
   results.forEach((r, i) => {
     const card = el("div", "card"); card.id = "post-" + (i + 1);
     const meta = el("div", "meta");
-    meta.append(el("span", "n", `[${i + 1}]`), el("span", null, "@" + r.author), el("span", null, r.time), el("span", null, "分數 " + r.score));
+    meta.append(el("span", "n", `[${i + 1}]`), el("span", null, "@" + r.author), el("span", null, r.time), el("span", null, "score " + r.score));
     card.append(meta, el("div", "snippet", r.snippet));
     if (r.url.startsWith("https://www.threads.com/")) {
-      const a = el("a", null, "在 Threads 開啟 ↗"); a.href = r.url; a.target = "_blank"; a.rel = "noopener noreferrer"; card.append(a);
+      const a = el("a", null, "Open on Threads ↗"); a.href = r.url; a.target = "_blank"; a.rel = "noopener noreferrer"; card.append(a);
     }
     box.append(card);
   });
@@ -139,24 +139,24 @@ function setAnswerMessage(msg, cls) {
 function renderAnswer(text, model) {
   const box = $("panel-answer"); box.replaceChildren();
   const a = el("div", "answer"); renderMarkdown(text, a);
-  box.append(a, el("div", "note", `由 ${model} 依「比對到的文章」整理；點 [n] 可跳到對應貼文。AI 可能出錯，請以原文為準。`));
+  box.append(a, el("div", "note", `Summarized by ${model} from the matching posts. Click [n] to jump to the cited post. The AI can be wrong, so check the original post.`));
 }
 
 async function run(q) {
   const mine = ++seq;
-  $("status").textContent = "搜尋中…";
+  $("status").textContent = "Searching…";
   $("tabs").hidden = true; $("panel-answer").hidden = true; $("panel-posts").hidden = true;
   try {
     const res = await fetch("/api/search?q=" + encodeURIComponent(q));
     if (!res.ok) throw new Error(res.status);
     const data = await res.json();
     if (mine !== seq) return;
-    $("status").textContent = data.results.length ? "" : "沒有找到結果";
+    $("status").textContent = data.results.length ? "" : "No results";
     if (!data.results.length) return;
     renderPosts(data.results);
-    $("tab-posts").textContent = `比對到的文章（${data.results.length}）`;
+    $("tab-posts").textContent = `Matching posts (${data.results.length})`;
     $("tabs").hidden = false;
-    setAnswerMessage("整理中…（檢索已完成，可先切到「比對到的文章」查看）", "loading");
+    setAnswerMessage("Summarizing… (the search is done; you can switch to the Matching posts tab)", "loading");
     showTab(new URLSearchParams(location.search).get("tab") === "posts" ? "posts" : "answer");
 
     const ar = await fetch("/api/answer", {
@@ -166,13 +166,13 @@ async function run(q) {
     if (mine !== seq) return;
     if (!ar.ok) {
       const detail = (await ar.json().catch(() => ({}))).detail || ar.status;
-      setAnswerMessage("整理失敗：" + detail + "\n（仍可在「比對到的文章」分頁查看檢索結果）", "err");
+      setAnswerMessage("Summary failed: " + detail + "\n(You can still see the search results in the Matching posts tab)", "err");
       return;
     }
     const a = await ar.json();
     renderAnswer(a.answer, a.model);
   } catch (err) {
-    if (mine === seq) $("status").textContent = "搜尋失敗：" + err.message;
+    if (mine === seq) $("status").textContent = "Search failed: " + err.message;
   }
 }
 
