@@ -1,6 +1,6 @@
 ---
 name: saved-post-search
-description: Find and summarize posts the user saved on Threads, using the search_saved_posts tool. Use when the user asks about something they saved, bookmarked or remember seeing, such as "the post I saved about X", "that Threads post where someone said Y", "what did I save about Z", or 我收藏的 / 之前存的 / 我記得有一篇. Do not use for general knowledge questions, web search, translation, or anything that is not about the user's own saved posts.
+description: Load this before calling the search_saved_posts tool, and whenever the user asks about posts they saved on Threads. That covers finding a post they only half remember, listing what they saved on a topic, and checking whether they saved something at all. Typical phrasings are "the post I saved about X", "did I save anything on Y", "find that Threads post where someone said Z", 我之前存過, 我收藏的, 我記得有一篇, 幫我找那篇, 我有收藏...嗎. It sets the rules for searching and for citing the URL of the original post. Do not use it for general knowledge questions, web search, translation, or anything that is not about the user's own saved posts.
 ---
 
 # Searching the user's saved Threads posts
