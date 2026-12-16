@@ -24,8 +24,7 @@ SEARCH_MODE = os.environ.get("SEARCH_MODE", "vector")
 if SEARCH_MODE not in MODES:
     raise RuntimeError(f"SEARCH_MODE must be one of {MODES}, got {SEARCH_MODE!r}")
 
-DEFAULT_K = 5
-MAX_K = 10          # keep one tool result small enough for the client to read
+K = 5  # fixed on purpose: when the model could choose k, the same question returned 5 or 8 posts from run to run
 MAX_QUERY_CHARS = 200
 MAX_POST_CHARS = 1500  # posts are short (median ~113 chars); this only guards against an unusually long one
 
@@ -49,14 +48,13 @@ def _clean(text: str) -> str:
 
 
 @mcp.tool(description=TOOL_DESCRIPTION, annotations=ToolAnnotations(readOnlyHint=True))
-def search_saved_posts(query: str, k: int = DEFAULT_K) -> str:
+def search_saved_posts(query: str) -> str:
     query = query.strip()
     if not query:
         return "The query is empty. Provide a short description or keyword to search for."
     query = query[:MAX_QUERY_CHARS]
-    k = max(1, min(k, MAX_K))
 
-    hits = search_by_mode(SEARCH_MODE, query, k, RUN_ID)
+    hits = search_by_mode(SEARCH_MODE, query, K, RUN_ID)
     posts = get_posts([code for code, _ in hits])
 
     blocks = []
