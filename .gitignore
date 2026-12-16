@@ -14,3 +14,7 @@ eval/queries.json
 CLAUDE.md
 .claude/
 eval/holdout*
+
+# local-only study notes and the old Chinese diagrams
+notes/
+skills/*.zip
