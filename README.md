@@ -72,6 +72,16 @@ Hybrid here means BM25 over character bigrams with a term-coverage gate, fused w
 rank fusion (k=60). The labeled queries contain other people's posts, so they are not published; the harness is in
 [eval/run_eval.py](eval/run_eval.py) and refuses to run a frozen set whose checksum no longer matches.
 
+### Speed
+
+Measured on an Apple M1 laptop with 16 GB of memory, CPU only, 329 posts, embedding model already loaded:
+
+- **Search:** p50 167 ms, p95 191 ms (88 distinct queries, 3 rounds each). About 120 ms of that is embedding the query;
+  the database part (brute-force cosine distance, no ANN index) is about 45 ms.
+- **Indexing:** about 9 posts per second. A sync that brings a few new posts is embedded in about a second, and
+  re-embedding all 329 posts takes about 37 seconds.
+- Not measured: calls to the Claude API (summary, agent).
+
 ### Claude Skill
 
 [skills/saved-post-search](skills/saved-post-search/SKILL.md) tells Claude Desktop when to use the search tool and how to
@@ -212,7 +222,8 @@ schema.sql        raw and derived tables
 - The extension depends on Threads' page structure and will break when it changes.
 - Search by meaning is weak on proper nouns, English fragments and inference ("an engineer in Hsinchu").
 - Summaries and agent answers can still be wrong. Open the cited post to check.
-- The web page and the prompts for summaries and the agent are in Traditional Chinese, like the posts and queries.
+- The web page and the extension are in English, but summaries and agent answers come back in Traditional Chinese, like the
+  posts and the queries, and so do the prompts behind them.
 - Built for one user on one machine: no login, and the API only listens on `127.0.0.1`.
 - Saved posts are other people's content. They stay in your own database; only the text a summary or the agent needs is
   sent to the Claude API.
