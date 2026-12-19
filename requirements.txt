@@ -1,6 +1,16 @@
-psycopg[binary]>=3.1
-sentence-transformers>=3.0
-fastapi>=0.115
-uvicorn>=0.30
-anthropic>=2.0
-mcp>=2.0
+# Exact versions, taken from the environment the project was developed and evaluated in (Python 3.11).
+# The embedding model's output depends on torch / transformers / sentence-transformers, so those are pinned too:
+# a different version can shift the vectors a little, and then old and new vectors no longer match.
+# To upgrade, change a version here, re-run the tests and the evaluation, and re-embed if vectors changed.
+psycopg[binary,pool]==3.3.10
+psycopg-pool==3.3.4
+sentence-transformers==6.3.0
+transformers==5.27.0
+torch==2.11.0
+fastapi==0.166.0
+starlette==1.10.0
+pydantic==2.14.4
+uvicorn==0.56.0
+httpx==0.29.0
+anthropic==2.18.0
+mcp==2.3.0

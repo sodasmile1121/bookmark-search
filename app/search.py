@@ -20,6 +20,26 @@ LIMIT %(k)s
 """
 
 
+_run_models: dict[int, str] = {}   # run id -> the model that produced its vectors; a run is never edited after it is created
+
+
+def _check_run_model(cur, run_id: int) -> None:
+    """Make sure the query would be embedded by the same model as the run's vectors. The database lookup happens once per
+    run and process; a run that does not exist is not cached, so it is found as soon as it is created."""
+    run_model = _run_models.get(run_id)
+    if run_model is None:
+        cur.execute(_CHECK_MODEL, {"run": run_id})
+        row = cur.fetchone()
+        if row is None:
+            raise ValueError(f"Run {run_id} not found")
+        run_model = _run_models[run_id] = row[0]
+    if run_model != embedding.MODEL_NAME:
+        raise RuntimeError(
+            f"Run {run_id} was embedded with {run_model}, but the query would use {embedding.MODEL_NAME}; "
+            "vectors from different models cannot be compared"
+        )
+
+
 def search(query: str, k: int, run_id: int) -> list[tuple[str, float]]:
     """Return [(post code external_id, cosine similarity), ...], most similar first.
 
@@ -29,17 +49,7 @@ def search(query: str, k: int, run_id: int) -> list[tuple[str, float]]:
     Each post currently has a single chunk, so there are no duplicates; with multi-chunk posts, deduplicate by post here.
     """
     with connect() as conn, conn.cursor() as cur:
-        cur.execute(_CHECK_MODEL, {"run": run_id})
-        row = cur.fetchone()
-        if row is None:
-            raise ValueError(f"Run {run_id} not found")
-        run_model = row[0]
-        if run_model != embedding.MODEL_NAME:
-            raise RuntimeError(
-                f"Run {run_id} was embedded with {run_model}, but the query would use {embedding.MODEL_NAME}; "
-                "vectors from different models cannot be compared"
-            )
-
+        _check_run_model(cur, run_id)
         q = "[" + ",".join(map(str, embedding.embed([query])[0])) + "]"  # only spend time embedding once the check passes
         cur.execute(_SQL, {"q": q, "run": run_id, "k": k})
         return [(code, float(score)) for code, score in cur.fetchall()]
