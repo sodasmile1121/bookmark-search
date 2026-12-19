@@ -1,6 +1,6 @@
 import unittest
 
-from app.keyword import BM25Index, tokenize
+from app.bm25 import BM25Index, tokenize
 
 
 class TokenizeTests(unittest.TestCase):

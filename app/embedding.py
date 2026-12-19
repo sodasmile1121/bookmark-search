@@ -1,23 +1,25 @@
-"""Turn text into vectors. That is all it does; it never touches the database."""
-import os
+"""Turn text into vectors. That is all it does; it never touches the database.
 
-import torch
-from sentence_transformers import SentenceTransformer
+torch and sentence-transformers are imported on first use, not at import time: importing this module (for the model
+name, or from a test) is instant and works without them installed.
+"""
+import os
 
 MODEL_NAME = os.environ.get("EMBEDDING_MODEL", "BAAI/bge-m3")
 DIM = 1024  # dimension of bge-m3; change the schema's vector(N) when switching models
 
+_model = None
+
 
 def _device() -> str:
+    import torch
     return "mps" if torch.backends.mps.is_available() else "cpu"
 
 
-_model: SentenceTransformer | None = None
-
-
-def _get() -> SentenceTransformer:
+def _get():
     global _model
     if _model is None:
+        from sentence_transformers import SentenceTransformer
         _model = SentenceTransformer(MODEL_NAME, device=_device())
     return _model
 

@@ -12,9 +12,15 @@ MAX_FIELD_CHARS = 100_000  # per-field size cap, to reject abnormally large payl
 
 
 def to_row(item: dict) -> dict:
+    """Validate one item and turn it into raw_posts columns. Every problem is a ValueError, which the importers count
+    as an invalid item; anything else would escape as a crash (or an HTTP 500) on one bad item."""
+    if not isinstance(item, dict):
+        raise ValueError(f"Item is not an object: {str(item)[:60]!r}")
     code, url, scraped = item.get("code"), item.get("url"), item.get("scrapedAt")
     if not (code and url and scraped):
         raise ValueError(f"Missing code/url/scrapedAt: {url or item!r:.80}")
+    if not isinstance(scraped, str):
+        raise ValueError(f"scrapedAt must be an ISO timestamp string: {str(scraped)[:40]!r}")
     if not (isinstance(code, str) and _CODE.fullmatch(code)):
         raise ValueError(f"Invalid post code format: {str(code)[:40]!r}")
     if not (isinstance(url, str) and url.startswith(_URL_PREFIX)):
