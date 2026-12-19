@@ -4,6 +4,11 @@
   python -m app.indexing --rebuild       create a brand-new run with the given strategy (when changing the model or chunking)
 
 Both modes run in a single transaction: a failure rolls everything back, never leaving a half-embedded run.
+
+Two runs of the same job must not overlap: they would both try to add the same vectors and the second would fail on the
+primary key and roll back its whole batch. Each job therefore takes a PostgreSQL advisory lock first; if another one holds
+it, IndexingBusy is raised right away (nothing waits, nothing is half done). The lock belongs to the transaction, so it is
+released when the job commits, fails, or its connection dies.
 """
 import argparse
 import json
@@ -20,6 +25,19 @@ STRATEGIES = {
 }
 DEFAULT_STRATEGY = "text_v1"
 
+_LOCK_ADD = 7001      # advisory-lock namespace for adding to a run (the second number is the run id)
+_LOCK_REBUILD = 7002  # namespace for building a brand-new run
+
+
+class IndexingBusy(RuntimeError):
+    """Another job is already doing this indexing work."""
+
+
+def _take_lock(cur, namespace: int, key: int) -> None:
+    cur.execute("SELECT pg_try_advisory_xact_lock(%s::int, %s::int)", (namespace, key))
+    if not cur.fetchone()[0]:
+        raise IndexingBusy("indexing is already running")
+
 
 def _vec(v: list[float]) -> str:
     return "[" + ",".join(map(str, v)) + "]"
@@ -32,6 +50,7 @@ def index_new_posts(run_id: int, batch_size: int = 16) -> int:
     but vectors from different models cannot be compared, so a run whose model differs from the current setting is rejected.
     """
     with connect() as conn, conn.cursor() as cur:
+        _take_lock(cur, _LOCK_ADD, run_id)
         cur.execute("SELECT model, chunk_strategy FROM embedding_runs WHERE id = %s", (run_id,))
         row = cur.fetchone()
         if row is None:
@@ -63,7 +82,8 @@ def index_new_posts(run_id: int, batch_size: int = 16) -> int:
                 (post_id, strategy, text),
             )
             chunk_id = cur.fetchone()[0]
-            cur.execute("INSERT INTO embeddings (chunk_id, run_id, vector) VALUES (%s, %s, %s::vector)", (chunk_id, run_id, _vec(v)))
+            cur.execute("INSERT INTO embeddings (chunk_id, run_id, vector) VALUES (%s, %s, %s::vector) ON CONFLICT (chunk_id, run_id) DO NOTHING",
+                        (chunk_id, run_id, _vec(v)))
     return len(new_posts)
 
 
@@ -71,6 +91,7 @@ def build_run(strategy: str, batch_size: int = 16) -> int:
     """Create a brand-new run and re-embed every post (only needed when changing the model or strategy)."""
     make_text = STRATEGIES[strategy]
     with connect() as conn, conn.cursor() as cur:
+        _take_lock(cur, _LOCK_REBUILD, 0)
         cur.execute("SELECT id, payload FROM raw_posts WHERE source = 'threads' ORDER BY id")
         posts = cur.fetchall()
         texts = [make_text(payload) for _, payload in posts]
@@ -88,7 +109,8 @@ def build_run(strategy: str, batch_size: int = 16) -> int:
                    RETURNING id""",
                 (post_id, strategy, text),
             )
-            cur.execute("INSERT INTO embeddings (chunk_id, run_id, vector) VALUES (%s, %s, %s::vector)", (cur.fetchone()[0], run_id, _vec(v)))
+            cur.execute("INSERT INTO embeddings (chunk_id, run_id, vector) VALUES (%s, %s, %s::vector) ON CONFLICT (chunk_id, run_id) DO NOTHING",
+                        (cur.fetchone()[0], run_id, _vec(v)))
     return run_id
 
 

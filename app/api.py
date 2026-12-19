@@ -11,12 +11,12 @@ from pathlib import Path
 import anthropic
 from fastapi import FastAPI, Header, HTTPException, Query
 from pydantic import BaseModel, Field
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, JSONResponse
 
 from app import embedding
 from app.adapters import threads
 from app.db import connect
-from app.indexing import index_new_posts
+from app.indexing import IndexingBusy, index_new_posts
 from app.ingest import insert_items
 from app.answer import MODEL, MissingCredentialsError, generate_answer
 from app.posts import get_posts
@@ -107,6 +107,13 @@ def api_import(req: ImportRequest, x_import_token: str | None = Header(None)):
 
 @app.post("/api/index")
 def api_index(x_import_token: str | None = Header(None)):
-    """Embed posts that do not have vectors yet (only the new ones)."""
+    """Embed posts that do not have vectors yet (only the new ones).
+
+    Safe to call twice at once: the second call returns 409 right away instead of colliding with the first.
+    The extension shows `detail` as its message."""
     _check_token(x_import_token)
-    return {"run_id": RUN_ID, "indexed": index_new_posts(RUN_ID)}
+    try:
+        return {"run_id": RUN_ID, "indexed": index_new_posts(RUN_ID)}
+    except IndexingBusy:
+        return JSONResponse(status_code=409, content={"run_id": RUN_ID, "indexed": 0, "status": "busy",
+                                                       "detail": "Indexing is already running; the new posts will be searchable when it finishes."})
