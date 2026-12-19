@@ -47,6 +47,8 @@ flowchart LR
 | `BAAI/bge-m3` locally, cosine distance, **no ANN index** | Free, good Chinese support, and brute force over a few hundred rows is instant |
 | Vector search is the default | Hybrid retrieval was tried and did not beat it on held-out queries (see below) |
 | The MCP tool is read-only and takes only `query`; `k` is fixed at 5 | When the model could choose `k`, the same question returned 5 posts in one run and 8 in another, which changed the answer |
+| Post text is cleaned in one place (`app/sanitize.py`) before it goes into any prompt | A stranger's post containing `</post>` could close our block early and pass for instructions. The web summary and the MCP tool used to handle this differently |
+| Indexing is one job at a time (a PostgreSQL advisory lock); a second `/api/index` call gets a 409 "already running" | Two jobs adding the same vectors collided on the primary key and the second one rolled back its whole batch |
 | Sync happens in the user's own browser, on a button click | The project never asks for Threads or Meta credentials and never logs in from a server |
 
 ## Evaluation
@@ -76,8 +78,13 @@ rank fusion (k=60). The labeled queries contain other people's posts, so they ar
 
 Measured on an Apple M1 laptop with 16 GB of memory, CPU only, 329 posts, embedding model already loaded:
 
-- **Search:** p50 167 ms, p95 191 ms (88 distinct queries, 3 rounds each). About 120 ms of that is embedding the query;
-  the database part (brute-force cosine distance, no ANN index) is about 45 ms.
+- **Search** (one web request: the search, then fetching the posts it found): **p50 137 ms, p95 140 ms** over 88 distinct
+  queries, 3 rounds each. About 120 ms is embedding the query; the database part (brute-force cosine distance, no ANN
+  index) is about 18 ms.
+- **Connections matter more than the scan.** The first version opened a new database connection for every query and took
+  p50 185 ms, p95 190 ms. A new connection plus a trivial query costs about 10 ms, a connection from the pool 1.7 ms, and the
+  scan over a few hundred vectors is cheap, so most of what looked like "database time" was connection setup. The code now
+  uses a connection pool and checks the embedding model of a run once per process instead of on every query.
 - **Indexing:** about 9 posts per second. A sync that brings a few new posts is embedded in about a second, and
   re-embedding all 329 posts takes about 37 seconds.
 - Not measured: calls to the Claude API (summary, agent).
@@ -115,11 +122,12 @@ Requirements: Docker, Python 3.11, and (optional) Claude credentials for summari
 
 ```bash
 python -m venv .venv && . .venv/bin/activate
-pip install -r requirements.txt
+pip install -r requirements.txt   # exact versions; see the note at the top of the file
 
 cp .env.example .env              # then set POSTGRES_PASSWORD, DATABASE_URL and IMPORT_TOKEN
-docker compose up -d --wait       # Postgres + pgvector (the schema is applied on first start)
+docker compose up -d --wait       # Postgres + pgvector
 set -a; . ./.env; set +a          # load the settings (once per terminal)
+python -m app.migrate             # create or update the tables (safe to run again; see "Database changes")
 
 python -m app.ingest saved.json   # import posts (see "Getting posts in")
 python -m app.indexing            # embed new posts; the first run downloads bge-m3 (a couple of GB)
@@ -172,15 +180,35 @@ actually returned by the search.
 ### Tests
 
 ```bash
-python -m unittest discover tests            # retrieval fusion, keyword search, agent loop
-node --test extension/tests                  # extension logic (the DOM tests need jsdom installed)
+python -m unittest discover tests            # all Python tests
+cd extension && npm install && npm test      # extension logic; npm install adds jsdom, the only dependency
 ```
+
+- The Python tests that need PostgreSQL (migrations, the importer, the indexing lock) create a throwaway database
+  `rag_test_<random>` on the server in `DATABASE_URL` (or `TEST_DATABASE_URL`) and drop it afterwards; your own database is
+  never written to. With no server reachable they are skipped, not failed.
+- Without jsdom the 3 extension tests that read a page's DOM are skipped (5 of 8 run). `npm test` works on Node 20 and 22. On
+  Node 21 or newer you can also run `node --test "extension/tests/*.test.js"` from the repo root; the quoted form does not
+  work on Node 20, and the old `node --test extension/tests` fails on Node 22.
+- GitHub Actions runs both on every push and pull request ([.github/workflows/ci.yml](.github/workflows/ci.yml)): the Python
+  tests against a pgvector PostgreSQL service, and the extension tests on Node 20 and 22. CI installs
+  `requirements-test.txt`, which leaves out torch and sentence-transformers because no test loads the model.
+
+### Database changes
+
+The tables are defined by the numbered SQL files in [migrations/](migrations/). `python -m app.migrate` applies the ones the
+database has not seen yet, in order and in one transaction, and records them in `schema_migrations`;
+`python -m app.migrate --status` shows what is applied and what is pending. To change the schema, add a new file
+(`0002_add_something.sql`); a file that was already applied is never edited, and the runner refuses if one was. A database
+created before migrations existed is adopted as it is: the first file only uses `IF NOT EXISTS`, so running it there changes
+nothing and just records it.
 
 ### Settings
 
 | Variable | Meaning |
 |---|---|
 | `DATABASE_URL`, `POSTGRES_*` | Database connection and the container's credentials |
+| `DB_POOL_MAX` | Most database connections a process keeps open (default 4) |
 | `SEARCH_RUN_ID` | Which embedding run search uses (`python -m app.indexing --rebuild` creates a new run) |
 | `SEARCH_MODE` | `vector` (default), `keyword` or `hybrid` |
 | `IMPORT_TOKEN` | Secret the extension sends with imports. Without it, imports are rejected |
@@ -193,11 +221,14 @@ node --test extension/tests                  # extension logic (the DOM tests ne
 ```
 app/
   api.py          FastAPI: search, summary, import, indexing, and the web page
-  db.py           database connection
+  db.py           pooled database connections
+  migrate.py      apply migrations/*.sql in order
+  sanitize.py     one place that cleans other people's text before it goes into a prompt
   embedding.py    text to vector (bge-m3), nothing else
   posts.py        fetch post text, author, date and URL by post code
   search.py       vector search
-  keyword.py      BM25 over character bigrams
+  bm25.py         BM25 scoring over character bigrams (no database needed)
+  keyword.py      keeps a BM25 index of a run in memory and refreshes it
   fusion.py       reciprocal rank fusion
   hybrid.py       search by mode: vector, keyword or hybrid
   indexing.py     embed new posts (daily) or build a new run (--rebuild)
@@ -210,7 +241,9 @@ extension/        Chrome extension (Manifest V3) for incremental sync
 skills/           Claude Skill for Claude Desktop
 eval/             evaluation harness
 tests/            unit tests
-schema.sql        raw and derived tables
+migrations/       numbered SQL files: raw and derived tables
+.github/          CI workflow
+requirements.txt  pinned versions (requirements-test.txt: the subset CI installs)
 ```
 
 ## Limitations
