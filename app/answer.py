@@ -8,6 +8,8 @@ import os
 
 import anthropic
 
+from app.sanitize import post_block
+
 MODEL = os.environ.get("LLM_MODEL", "claude-opus-5-5")
 EFFORT = os.environ.get("LLM_EFFORT", "medium")  # "low" produced garbled text and leaked drafts in testing, so use the model default "medium"
 MAX_TOKENS = 16000
@@ -28,10 +30,7 @@ class MissingCredentialsError(RuntimeError):
 
 
 def _build_user_message(query: str, posts: list[dict]) -> str:
-    blocks = []
-    for i, p in enumerate(posts, 1):
-        text = " ".join(p["text"].split())
-        blocks.append(f'<post n="{i}" author="{p["author"]}" date="{(p.get("time") or "")[:10]}">\n{text}\n</post>')
+    blocks = [post_block(i, p["text"], author=p["author"], date=(p.get("time") or "")[:10]) for i, p in enumerate(posts, 1)]
     return "<posts>\n" + "\n".join(blocks) + f"\n</posts>\n\n使用者的問題：{query}"
 
 
