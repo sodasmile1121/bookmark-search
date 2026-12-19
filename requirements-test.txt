@@ -1,0 +1,10 @@
+# What the tests need, and nothing else: no torch and no sentence-transformers (about 2 GB), because the tests never load the model.
+# Used by CI. Every version here must equal the one in requirements.txt; tests/test_requirements.py checks that.
+psycopg[binary,pool]==3.3.10
+psycopg-pool==3.3.4
+fastapi==0.166.0
+starlette==1.10.0
+pydantic==2.14.4
+httpx==0.29.0
+anthropic==2.18.0
+mcp==2.3.0
