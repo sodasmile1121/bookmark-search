@@ -113,8 +113,37 @@ that forces a final answer. The system prompt tells it not to search for clearly
 from its own knowledge when the collection has nothing. 19 unit tests cover the loop with a fake model and a fake MCP
 session, so they run without network or cost.
 
-Status: six behaviour checks (three unrelated messages, three topics that are not in the collection) all came out as
-intended, one run each. **A proper evaluation against a frozen query set and a fixed-RAG baseline is still to do.**
+#### Agent evaluation
+
+10 retrieval queries and 6 behaviour queries, written before the first run and frozen with a SHA-256 checksum (the agent code and
+prompt were not touched afterwards). The control is the fixed retrieval the web page uses: the vector top 5, with no agent.
+Each retrieval query ran 3 times; the agent's cited posts are scored against the labeled answers.
+Run it with `python -m eval.run_agent_eval --yes` (it prints a cost estimate and stops unless you pass `--yes`).
+
+| Recall (found / all labeled answers) | Fixed retrieval, top 5 | Agent |
+|---|---|---|
+| all 10 queries | 0.53 | **0.72** |
+| list queries (3) | 0.10 | **0.63** |
+| one query with two topics | 0.40 | 0.60 |
+| general queries (3) | 0.54 | 0.57 |
+| single-answer queries whose words differ from the post (3) | 1.00 | 1.00 |
+
+- **Where it helps:** the list queries. Written the way a person asks ("which posts did I save about FAANG companies?") the
+  plain vector search found nothing in its top 5 for two of them; the agent rewrote them into keywords, searched 2 to 3 times and
+  found 4 of 7 and 3 of 3. Part of that gain is the agent turning a chatty question into search terms.
+- **Where it does not:** queries with many answers (13 or 7 labeled) where both stop at 3 or 4, and single-answer queries where
+  the vector search already finds the post in its top 5 (nothing left to gain).
+- **Precision is not comparable at top 5**: the fixed retrieval always shows 5 posts and the agent shows what it judged
+  relevant (1 to 8). Given the same number of posts as the agent showed, the vector search scores precision 0.27 against the
+  agent's 0.77, because for three single-answer queries the right post was in the top 5 but not first, and the agent picked it.
+- **Behaviour:** 6 of 6. It did not search for the three unrelated requests (weather, a translation, "write me an app"), and for
+  the three topics that are not saved it said so; where it mentioned a near-miss post it said why that post was not what was
+  asked (checked by reading the answers).
+- **Cost and reliability:** 36 runs cost $1.57 (about $0.04 and 15 seconds each, 1 to 3 searches). Every run ended normally,
+  and all 30 retrieval runs cited only URLs the search had actually returned.
+- **Limits:** one set of 10 queries. The labels were made by reading the whole collection, so they are not blind, and the
+  candidates came partly from vector search, which if anything favours the baseline. The 3 runs per query were almost
+  identical (one query varied), so repeating them added little. A single-answer query can score at most 0.2 precision at top 5.
 
 ## Run it
 
