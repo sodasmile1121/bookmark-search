@@ -1,4 +1,4 @@
-// Run: node --test extension/tests   (the extraction tests need jsdom: npm i jsdom; they are skipped without it)
+// Run: cd extension && npm install && npm test   (the extraction tests need jsdom, a dev dependency; they are skipped without it)
 const test = require('node:test');
 const assert = require('node:assert');
 const { createStopTracker, extractPost } = require('../sync_core.js');

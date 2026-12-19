@@ -1,0 +1,11 @@
+{
+  "name": "bookmark-search-extension",
+  "private": true,
+  "description": "Chrome extension for incremental Threads sync. The only dependency is jsdom, used by the tests.",
+  "scripts": {
+    "test": "node --test tests/*.test.js"
+  },
+  "devDependencies": {
+    "jsdom": "^24.1.3"
+  }
+}
