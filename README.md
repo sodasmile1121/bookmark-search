@@ -10,6 +10,26 @@ citations, an MCP server for Claude Desktop, and an agent loop I wrote myself.
 It is a single-user project that runs on localhost (329 posts as of December 2026), built to learn retrieval, MCP and
 agents, and to measure them honestly. The evaluation results, including the ones where an idea did not help, are below.
 
+## Demo
+
+The same question asked two ways: 「我存過哪些有關大廠（FAANG）的貼文嗎？」 ("Which posts did I save about big tech
+companies?"). Account names and links are blurred.
+
+**Web page (fixed retrieval).** The summary says it found no posts about the FAANG companies and suggests trying company
+names. The five matching posts have nothing to do with big tech.
+
+![Web search demo](docs/demo/web.gif)
+
+**Agent.** It first searched "FAANG 大廠" and found nothing useful, then rewrote the query with company names
+("Google Meta Amazon 科技公司 工程師 面試 offer") and cited five posts, four of them about jobs or culture at Amazon, Google or
+Meta. Its last line says so: the word FAANG found nothing, the company names did.
+
+![Agent demo](docs/demo/agent.gif)
+
+Full-quality videos: [web](docs/demo/web.mp4), [agent](docs/demo/agent.mp4). This is one recorded run and a second run
+cites slightly different posts; the [evaluation](#evaluation) below uses three runs per query. The posts are other people's
+and are written in Chinese.
+
 ## Architecture
 
 Sync and indexing:

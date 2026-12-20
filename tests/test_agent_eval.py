@@ -17,8 +17,8 @@ class ScoreTests(unittest.TestCase):
         self.assertEqual(ev.score(set(), {"a"}, n_cited=0), (0.0, 0.0))
 
     def test_post_code_comes_from_the_url(self):
-        self.assertEqual(ev.code_from_url("https://www.threads.com/@x.y/post/Df6EV7XHWMw"), "Df6EV7XHWMw")
-        self.assertEqual(ev.code_from_url("https://www.threads.com/@x/post/DNZj23-R0NT"), "DNZj23-R0NT")
+        self.assertEqual(ev.code_from_url("https://www.threads.com/@x.y/post/DemoCode01"), "DemoCode01")
+        self.assertEqual(ev.code_from_url("https://www.threads.com/@x/post/DemoCode02"), "DemoCode02")
         self.assertIsNone(ev.code_from_url("https://example.com/other"))
 
     def test_invented_url_lowers_precision_and_the_valid_citation_rate(self):
